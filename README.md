@@ -26,7 +26,7 @@ previews the visible edit in Play Mode; the tutorial saves it in Edit Mode.
 
 Requires Unity 2022.3+. The latest release was exercised on **Windows with Unity
 6000.6.9f1**; the declared minimum and other operating systems are not a claim of
-fresh validation. See the [release evidence](https://github.com/i1rr/unity-MCP/releases/tag/v1.1.0).
+fresh validation. See the [release evidence](https://github.com/i1rr/unity-MCP/releases/tag/v1.2.1).
 
 1. Open **Edit > Project Settings > Package Manager** and add a scoped registry:
 
@@ -38,9 +38,9 @@ fresh validation. See the [release evidence](https://github.com/i1rr/unity-MCP/r
 
 2. Open **Window > Package Management > Package Manager**, choose **Install package
    by name** from the **+** menu, and enter `i1rr-unity-mcp`.
-3. Open **Tools > i1rr-unity-mcp Dashboard** and connect your AI assistant's HTTP
-   MCP client to the endpoint in **Overview**. A VS Code MCP configuration is also
-   created in your project.
+3. Open **Tools > i1rr-unity-mcp Dashboard > Overview**. Use **Connect Codex** if
+   available in your package, or copy the endpoint for another [HTTP MCP client](Documentation~/ConnectYourClient.md).
+   Unity also creates a VS Code MCP entry in your project.
 
 Refresh Package Manager to check for new releases, then select the MCP to update.
 
@@ -52,7 +52,7 @@ exact scope `i1rr-unity-mcp`, then refresh Package Manager. No npm account is ne
 With Git installed, choose **Install package from Git URL** in Package Manager:
 
    ```text
-   https://github.com/i1rr/unity-MCP.git#v1.1.0
+   https://github.com/i1rr/unity-MCP.git#v1.2.1
    ```
 
 Git installs stay on their selected release. To use registry updates, remove the

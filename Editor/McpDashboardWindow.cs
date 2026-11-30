@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using I1rr.UnityMcp.Shared;
 using UnityEditor;
@@ -72,6 +73,9 @@ namespace I1rr.UnityMcp.Editor
         private bool _requireAuthentication;
         private bool _editorBusy;
         private string _transport, _endpoint;
+        private static Task<CodexConnectionSetup.Result> _codexSetup;
+        private static CodexConnectionSetup.Result _codexSetupResult;
+        private bool _codexRestoreAvailable;
         [SerializeField] private int _selectedTab;
         private static readonly string[] Tabs = { "Overview", "Tools", "Settings", "Activity" };
         private JArray _modernActivity = new JArray();
@@ -167,6 +171,7 @@ namespace I1rr.UnityMcp.Editor
 
 
             SubscribeLog();
+            _codexRestoreAvailable = File.Exists(CodexConnectionSetup.SwitchBackup(Path.GetDirectoryName(Application.dataPath)));
             EditorApplication.update += OnEditorUpdate;
             RefreshSnapshot();
         }
@@ -180,6 +185,15 @@ namespace I1rr.UnityMcp.Editor
 
         private void OnEditorUpdate()
         {
+            if (_codexSetup != null && _codexSetup.IsCompleted)
+            {
+                _codexSetupResult = _codexSetup.IsFaulted ? new CodexConnectionSetup.Result {
+                    Failed = true, Message = "Codex setup failed before returning a result. Check the project's configuration."
+                } : _codexSetup.Result;
+                _codexRestoreAvailable = _codexSetupResult.CanRestore;
+                _codexSetup = null;
+                Repaint();
+            }
             if (EditorApplication.timeSinceStartup - _lastRefreshTime < RefreshIntervalSec) return;
 
             _lastRefreshTime = EditorApplication.timeSinceStartup;
@@ -561,8 +575,23 @@ namespace I1rr.UnityMcp.Editor
                 EditorGUILayout.LabelField("Transport", _transport);
                 EditorGUILayout.HelpBox("Native menus and dialogs can pause Unity. Requests waiting over 2s expire without running.", MessageType.None);
                 EditorGUILayout.SelectableLabel(_endpoint, EditorStyles.textField, GUILayout.Height(EditorGUIUtility.singleLineHeight));
+                using (new EditorGUILayout.HorizontalScope())
                 using (new EditorGUI.DisabledGroupScope(!_serverRunning))
+                {
                     if (GUILayout.Button("Copy endpoint")) EditorGUIUtility.systemCopyBuffer = _endpoint;
+                    using (new EditorGUI.DisabledGroupScope(_codexSetup != null))
+                        if (GUILayout.Button("Connect Codex")) BeginCodexSetup(CodexConnectionSetup.Action.Connect);
+                }
+                if (_codexSetup != null) EditorGUILayout.LabelField("Verifying Codex in this project…");
+                else if (_codexSetupResult != null)
+                    EditorGUILayout.HelpBox(_codexSetupResult.Message, _codexSetupResult.Failed ? MessageType.Warning : MessageType.Info);
+                using (new EditorGUI.DisabledGroupScope(_codexSetup != null))
+                {
+                    if (_serverRunning && _codexSetupResult?.CanSwitch == true && GUILayout.Button("Use only i1rr in this Codex project"))
+                        BeginCodexSetup(CodexConnectionSetup.Action.Switch);
+                    if ((_codexRestoreAvailable || _codexSetupResult?.CanRestore == true) && GUILayout.Button("Restore previous Codex setup"))
+                        BeginCodexSetup(CodexConnectionSetup.Action.Restore);
+                }
                 EditorGUILayout.LabelField("Authentication", _requireAuthentication ? "Token required" : "Optional · local only");
 
                 if (_serverRunning)
@@ -597,6 +626,15 @@ namespace I1rr.UnityMcp.Editor
                     }
                 }
             }
+        }
+
+        private void BeginCodexSetup(CodexConnectionSetup.Action action)
+        {
+            if (_codexSetup != null) return;
+            string project = Path.GetDirectoryName(Application.dataPath);
+            string endpoint = _endpoint;
+            bool auth = _requireAuthentication;
+            _codexSetup = Task.Run(() => CodexConnectionSetup.Apply(project, endpoint, auth, action));
         }
 
         // ===================== CONNECTED SESSIONS =====================

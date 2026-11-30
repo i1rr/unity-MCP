@@ -24,6 +24,22 @@ token shown in the Unity Dashboard. Do not commit the machine-specific file.
 
 ## Codex
 
+On current source builds, open the Unity project folder in a Codex client that
+supports MCP `2026-07-28` and trust that folder. In **Dashboard > Overview**, click
+**Connect Codex**. Setup adds a local project entry and verifies `get_editor_state`
+through Codex using a temporary thread. Refresh MCP in existing chats to use it.
+
+If setup recognizes an enabled official `unity mcp` entry for this project,
+the Dashboard offers **Use only i1rr in this Codex project** after verification.
+It disables the official entry in the project's Codex configuration. Use
+**Restore previous Codex setup** to undo the switch. If the project file was edited
+since the switch, restore the entry in Codex settings to preserve those edits.
+The Unity Pipeline package and standalone CLI remain available.
+
+When the Dashboard requires authentication, launch Unity and Codex with the same
+`UNITY_MCP_TOKEN` environment variable. For a tracked config file or a config that
+the Dashboard cannot update safely, use the manual steps below.
+
 From a terminal on the Unity computer:
 
 ```text
