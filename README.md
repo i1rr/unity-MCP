@@ -7,8 +7,8 @@ The server runs inside Unity and accepts local HTTP MCP connections. The Editor
 workflow needs no separate Node.js or Python bridge. Use your existing AI client;
 its subscription or API costs are separate.
 
-- **Inspect and edit:** scenes, GameObjects, components and assets.
-- **Verify:** Unity tests, Play Mode, composited Game View screenshots and video.
+- **Inspect and edit:** scenes, GameObjects, components, prefabs and serialized asset fields.
+- **Verify:** Unity tests, Play Mode, composited Game View screenshots and test-linked video.
 - **Extend:** project-owned C# tools and reusable source modules.
 
 [Connect your client](Documentation~/ConnectYourClient.md) ·
@@ -26,7 +26,7 @@ previews the visible edit in Play Mode; the tutorial saves it in Edit Mode.
 
 Requires Unity 2022.3+. The latest release was exercised on **Windows with Unity
 6000.6.9f1**; the declared minimum and other operating systems are not a claim of
-fresh validation. See the [release evidence](https://github.com/i1rr/unity-MCP/releases/tag/v1.2.1).
+fresh validation. See the [1.3.0 release notes and evidence](https://github.com/i1rr/unity-MCP/releases/tag/v1.3.0).
 
 1. Open **Edit > Project Settings > Package Manager** and add a scoped registry:
 
@@ -38,8 +38,8 @@ fresh validation. See the [release evidence](https://github.com/i1rr/unity-MCP/r
 
 2. Open **Window > Package Management > Package Manager**, choose **Install package
    by name** from the **+** menu, and enter `i1rr-unity-mcp`.
-3. Open **Tools > i1rr-unity-mcp Dashboard > Overview**. Use **Connect Codex** if
-   available in your package, or copy the endpoint for another [HTTP MCP client](Documentation~/ConnectYourClient.md).
+3. Open **Tools > i1rr-unity-mcp Dashboard > Overview**. Use **Connect Codex**,
+   or copy the endpoint for another [HTTP MCP client](Documentation~/ConnectYourClient.md).
    Unity also creates a VS Code MCP entry in your project.
 
 Refresh Package Manager to check for new releases, then select the MCP to update.
@@ -52,7 +52,7 @@ exact scope `i1rr-unity-mcp`, then refresh Package Manager. No npm account is ne
 With Git installed, choose **Install package from Git URL** in Package Manager:
 
    ```text
-   https://github.com/i1rr/unity-MCP.git#v1.2.1
+   https://github.com/i1rr/unity-MCP.git#v1.3.0
    ```
 
 Git installs stay on their selected release. To use registry updates, remove the

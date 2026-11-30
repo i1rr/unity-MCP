@@ -19,7 +19,7 @@ def create(destination, unity_version, local_package=None, pipeline_version=None
         manifest = {
             "scopedRegistries": [{"name": "i1rr", "url": "https://i1rr.github.io/unity-MCP", "scopes": ["i1rr-unity-mcp"]}],
             "dependencies": {
-                "i1rr-unity-mcp": f"file:{local_package.resolve().as_posix()}" if local_package else "1.2.1",
+                "i1rr-unity-mcp": f"file:{local_package.resolve().as_posix()}" if local_package else "1.3.0",
                 "com.unity.test-framework": "1.8.0",
             },
         }

@@ -45,8 +45,9 @@ registry** notice if shown, then [connect your local client](ConnectYourClient.m
 
 ## Fix a saved asset and capture the test
 
-This variant uses the current source checkout. Add `--local-package /path/to/unity-MCP`
-when creating the disposable project. The setup menu also creates
+This variant requires i1rr-unity-mcp 1.3.0 or later. To test a source checkout,
+add `--local-package /path/to/unity-MCP` when creating the disposable project.
+The setup menu also creates
 `Assets/McpWorkflowDemo/Resources/WorkflowDemoConfiguration.asset` with a seeded
 `landingLane` of `-2`.
 

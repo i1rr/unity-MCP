@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0]
+
+- Add typed ScriptableObject field edits, linked prefab instantiation, texture and sprite importer settings, and GameObject rename and reparent operations. Preview changes before applying them and use Unity Undo for supported edits.
+- Link named Play Mode test runs to marker-triggered Game View clips. Retrieve the test verdict, NUnit report, preview, MP4 and frame timing through the run ID. A missing marker reports a capture failure separately from the test verdict.
+- Add project-local **Connect Codex** setup to the Dashboard. Verify the project with a real Codex tool call and offer a reversible switch from a recognized Unity MCP entry for the same project.
+- Add an optional Python CLI for Editor status, tests and capture results, and a reproducible playtest demo.
+- Include compiler and analyzer warnings in diagnostics when Unity Console filters hide them. The stateless MCP protocol version remains `2026-07-28`.
+
 ## [1.2.1]
 
 - Clarify Dashboard request history and active SSE response counts, showing their separate retention and concurrency limits. Add tooltips explaining history eviction, the latest-12 display and streaming capacity errors. No protocol migration is required.

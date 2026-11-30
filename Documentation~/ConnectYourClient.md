@@ -24,7 +24,7 @@ token shown in the Unity Dashboard. Do not commit the machine-specific file.
 
 ## Codex
 
-On current source builds, open the Unity project folder in a Codex client that
+Starting in 1.3.0, open the Unity project folder in a Codex client that
 supports MCP `2026-07-28` and trust that folder. In **Dashboard > Overview**, click
 **Connect Codex**. Setup adds a local project entry and verifies `get_editor_state`
 through Codex using a temporary thread. Refresh MCP in existing chats to use it.
