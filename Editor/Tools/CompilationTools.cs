@@ -14,12 +14,13 @@ namespace I1rr.UnityMcp.Editor
     [McpToolCategory("Editor")]
     public static class CompilationTools
     {
+        private const int DiagnosticScanLimit = 500;
         private static readonly Regex CompilerDiagnostic = new Regex(
             @"\b(error|warning)\s+[A-Za-z][A-Za-z0-9]*\d+\s*:", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         #region get_compilation_errors
 
         [McpTool("get_compilation_errors",
-            "Snapshot compiler and analyzer diagnostics from the latest 500 console entries, falling back to cached compilation events. Coverage metadata describes this bounded snapshot; request and verify a fresh compile for clean-compiler proof.",
+            "Snapshot compiler and analyzer diagnostics from recent Console entries, cached compilation events, and buffered warnings and errors hidden by the Console filters. Coverage metadata describes this bounded snapshot; request and verify a fresh compile for clean-compiler proof.",
             InputSchemaJson = @"{
                 ""type"": ""object"",
                 ""properties"": {}
@@ -79,52 +80,33 @@ namespace I1rr.UnityMcp.Editor
                 var logEntriesType = typeof(UnityEditor.Editor).Assembly.GetType("UnityEditor.LogEntries");
                 if (logEntriesType != null)
                 {
-                    var getCount = logEntriesType.GetMethod("GetCount", BindingFlags.Static | BindingFlags.Public);
                     var startGetting = logEntriesType.GetMethod("StartGettingEntries", BindingFlags.Static | BindingFlags.Public);
                     var endGetting = logEntriesType.GetMethod("EndGettingEntries", BindingFlags.Static | BindingFlags.Public);
                     var getEntry = logEntriesType.GetMethod("GetEntryInternal", BindingFlags.Static | BindingFlags.Public);
+                    var logEntryType = typeof(UnityEditor.Editor).Assembly.GetType("UnityEditor.LogEntry");
 
-                    if (getCount != null && startGetting != null && endGetting != null)
+                    if (startGetting != null && endGetting != null && getEntry != null && logEntryType != null)
                     {
-                        int count = (int)getCount.Invoke(null, null);
-                        consoleCount = count;
-                        startGetting.Invoke(null, null);
+                        consoleCount = (int)startGetting.Invoke(null, null);
                         try
                         {
-                            var logEntryType = typeof(UnityEditor.Editor).Assembly.GetType("UnityEditor.LogEntry");
+                            consoleAvailable = true;
+                            var messageField = logEntryType.GetField("message");
+                            var fileField = logEntryType.GetField("file");
+                            var lineField = logEntryType.GetField("line");
                             // Recent diagnostics must not disappear behind older gameplay logs.
-                            for (int i = Math.Max(0, count - 500); i < count; i++)
+                            for (int i = Math.Max(0, consoleCount - DiagnosticScanLimit); i < consoleCount; i++)
                             {
-                                if (logEntryType != null && getEntry != null)
-                                {
-                                    var entry = Activator.CreateInstance(logEntryType);
-                                    getEntry.Invoke(null, new object[] { i, entry });
-                                    consoleScanned++;
-                                    consoleAvailable = true;
+                                var entry = Activator.CreateInstance(logEntryType);
+                                if (getEntry.Invoke(null, new[] { (object)i, entry }) is false) continue;
+                                consoleScanned++;
 
-                                    var mode = (int)(logEntryType.GetField("mode", BindingFlags.Public | BindingFlags.Instance)?.GetValue(entry) ?? 0);
-                                    var message = (string)(logEntryType.GetField("message", BindingFlags.Public | BindingFlags.Instance)?.GetValue(entry) ?? "");
-                                    var file = (string)(logEntryType.GetField("file", BindingFlags.Public | BindingFlags.Instance)?.GetValue(entry) ?? "");
-                                    var line = (int)(logEntryType.GetField("line", BindingFlags.Public | BindingFlags.Instance)?.GetValue(entry) ?? 0);
-
-                                    // Analyzer IDs are not restricted to Roslyn's CS prefix (for example UAC0005).
-                                    var diagnostic = CompilerDiagnostic.Match(message);
-                                    bool isCompilerError = diagnostic.Success && string.Equals(diagnostic.Groups[1].Value, "error", StringComparison.OrdinalIgnoreCase);
-                                    bool isCompilerWarning = diagnostic.Success && !isCompilerError;
-
-                                    if (isCompilerError || isCompilerWarning)
-                                    {
-                                        messages.Add(new JObject
-                                        {
-                                            ["type"] = isCompilerError ? "error" : "warning",
-                                            ["message"] = message.Trim(),
-                                            ["file"] = file,
-                                            ["line"] = line
-                                        });
-                                    }
-                                }
+                                var message = (string)messageField?.GetValue(entry);
+                                var file = (string)fileField?.GetValue(entry);
+                                var line = (int)(lineField?.GetValue(entry) ?? 0);
+                                var diagnostic = ParseDiagnostic(message, file, line);
+                                if (diagnostic != null) messages.Add(diagnostic);
                             }
-                            if (count == 0 && logEntryType != null && getEntry != null) consoleAvailable = true;
                         }
                         finally
                         {
@@ -135,20 +117,27 @@ namespace I1rr.UnityMcp.Editor
             }
             catch
             {
-                // Fallback: reflection failed, silently return empty
+                // Unity can change the native Console API. The managed sources below still work.
             }
 
             // If reflection approach yielded nothing, try the CompilationPipeline events cache
             if (messages.Count == 0)
             {
                 source = "compilation_event_cache";
-                // Check if there are cached compilation messages from our listener
-                var cached = CompilationMessageCache.GetMessages();
-                foreach (var msg in cached)
-                {
-                    messages.Add(msg);
-                }
+                messages.AddRange(CompilationMessageCache.GetMessages());
             }
+
+            // The native rows follow the Console's search and severity filters. The
+            // log callback still receives hidden rows. Prefer native or cached details
+            // when the same diagnostic is already present with a file or call stack.
+            int priorCount = messages.Count;
+            var seen = new HashSet<string>(messages.Select(message => FirstLine((string)message["message"])), StringComparer.Ordinal);
+            foreach (var message in ConsoleTools.GetRecentWarningAndErrorMessages(DiagnosticScanLimit))
+            {
+                var diagnostic = ParseDiagnostic(message);
+                if (diagnostic != null && seen.Add(FirstLine(message))) messages.Add(diagnostic);
+            }
+            if (messages.Count > priorCount) source = priorCount == 0 ? "console_buffer" : source + "+console_buffer";
 
             int errorCount = messages.Count(m => m["type"]?.Value<string>() == "error");
             int warningCount = messages.Count(m => m["type"]?.Value<string>() == "warning");
@@ -168,6 +157,25 @@ namespace I1rr.UnityMcp.Editor
                 ["console_scan_truncated"] = consoleCount > consoleScanned,
                 ["editor_state"] = EditorControlTools.GetEditorState(new JObject())
             };
+        }
+
+        private static JObject ParseDiagnostic(string message, string file = null, int line = 0)
+        {
+            if (string.IsNullOrEmpty(message)) return null;
+            var match = CompilerDiagnostic.Match(message);
+            if (!match.Success) return null;
+            return new JObject
+            {
+                ["type"] = match.Groups[1].Value.ToLowerInvariant(), ["message"] = message.Trim(),
+                ["file"] = file ?? "", ["line"] = line
+            };
+        }
+
+        private static string FirstLine(string message)
+        {
+            if (message == null) return "";
+            int newline = message.IndexOf('\n');
+            return (newline < 0 ? message : message.Substring(0, newline)).Trim();
         }
 
         #endregion

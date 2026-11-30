@@ -80,11 +80,33 @@ namespace I1rr.UnityMcp.Editor.Tests
         public void CompilationSnapshotIncludesAnalyzerWarnings()
         {
             string warning = "CompilerCompatibility-" + Guid.NewGuid().ToString("N") + ": warning UAC0005: analyzer evidence";
-            LogAssert.Expect(LogType.Warning, warning);
-            Debug.LogWarning(warning);
-            var diagnostics = CompilationTools.GetCompilationErrors(new JObject());
-            Assert.That(((JArray)diagnostics["messages"]).Any(message => ((string)message["message"]).Contains(warning)), Is.True,
-                "Analyzer warnings must not disappear from a compiler snapshot that recognizes CS warnings.");
+            string ordinaryWarning = "CompilerCompatibility-" + Guid.NewGuid().ToString("N") + ": ordinary warning";
+            var entries = typeof(UnityEditor.Editor).Assembly.GetType("UnityEditor.LogEntries");
+            var getFilter = entries?.GetMethod("GetFilteringText");
+            var setFilter = entries?.GetMethod("SetFilteringText");
+            string previousFilter = (string)getFilter?.Invoke(null, null);
+            string filter = Guid.NewGuid().ToString("N");
+            bool canFilter = getFilter != null && setFilter != null;
+            try
+            {
+                if (canFilter) setFilter.Invoke(null, new object[] { filter });
+                LogAssert.Expect(LogType.Warning, warning);
+                Debug.LogWarning(warning);
+                LogAssert.Expect(LogType.Warning, ordinaryWarning);
+                Debug.LogWarning(ordinaryWarning);
+
+                var diagnostics = CompilationTools.GetCompilationErrors(new JObject());
+                var messages = (JArray)diagnostics["messages"];
+                var matches = messages.Where(message => ((string)message["message"]).Contains(warning)).ToArray();
+                Assert.That(matches.Length, Is.EqualTo(1), "The analyzer diagnostic should appear once even when hidden by the Console filter.");
+                Assert.That((string)matches[0]["type"], Is.EqualTo("warning"));
+                Assert.That(messages.Any(message => ((string)message["message"]).Contains(ordinaryWarning)), Is.False);
+                if (canFilter) Assert.That(getFilter.Invoke(null, null), Is.EqualTo(filter));
+            }
+            finally
+            {
+                if (canFilter) setFilter.Invoke(null, new object[] { previousFilter ?? "" });
+            }
         }
     }
 }

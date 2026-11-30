@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using I1rr.UnityMcp.Shared;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
@@ -56,6 +57,17 @@ namespace I1rr.UnityMcp.Editor
                     Timestamp = timestamp,
                     Source = source
                 });
+            }
+        }
+
+        internal static string[] GetRecentWarningAndErrorMessages(int limit)
+        {
+            lock (Lock)
+            {
+                return Buffer.Skip(Math.Max(0, Buffer.Count - limit))
+                    .Where(entry => entry.Type is LogType.Warning or LogType.Error)
+                    .Select(entry => entry.Message)
+                    .ToArray();
             }
         }
 
