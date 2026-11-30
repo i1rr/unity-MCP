@@ -43,6 +43,59 @@ again resets the scene to the deliberately broken starting state, so use it only
 in the disposable project. Close Unity's informational **Importing a scoped
 registry** notice if shown, then [connect your local client](ConnectYourClient.md).
 
+## Fix a saved asset and capture the test
+
+This variant uses the current source checkout. Add `--local-package /path/to/unity-MCP`
+when creating the disposable project. The setup menu also creates
+`Assets/McpWorkflowDemo/Resources/WorkflowDemoConfiguration.asset` with a seeded
+`landingLane` of `-2`.
+
+1. Verify the project with `get_editor_state`. In Edit Mode, set the Game View to
+   640 × 360 with `configure_game_view`. Keep the Game View visible during the test.
+2. Call `run_tests` with the following request. Keep a caller-generated `run_id`
+   if you need to recover the submission after a lost response.
+
+   ```json
+   {
+     "mode": "PlayMode",
+     "tests": ["WorkflowDemo.Tests.AuthoringPlayModeTests.LandingLaneMatchesTarget"],
+     "capture": {"marker": "Workflow demo landing lane", "frames": 4, "fps": 10, "clock": "unscaled"}
+   }
+   ```
+
+3. Poll `get_test_run` with its `run_id`. Wait for the test verdict and the linked
+   `capture_result`. Pass `include_preview: true` for an inline image. The first
+   test should fail because the crate lands left of the target. The report links
+   the NUnit XML, MP4, preview and frame timing. A missing marker is a capture
+   failure with its own result, independent of the test verdict.
+4. Use `set_serialized_asset_field` with that asset path, `property_path` set to
+   `landingLane`, `value` set to `0`, and `dry_run` set to `true`. Inspect the preview
+   and apply the same values without `dry_run`. Reimport and read the saved value
+   with `get_serialized_asset`. Wait for idle Edit Mode before starting another run.
+5. Run the same test with a new ID. Inspect the passed test and the captured clip.
+   Restore the original Game View selection with `configure_game_view` and
+   `{"restore":true}`.
+
+For a side-by-side check, create a second project with `--pipeline-version 1.0.1`
+in place of `--local-package`, and run the same fixture there using Unity CLI. Both
+projects start with the same assets and test. Record tool calls and the actual
+artifact each provider produces.
+
+### Use the terminal
+
+The optional script uses Python 3.9+ and calls the same running i1rr Editor.
+Pass `--project` before the command if your terminal is outside the project.
+
+```text
+python Tools~/i1rr-unity.py --project /path/to/new-demo status
+python Tools~/i1rr-unity.py --project /path/to/new-demo run-tests --mode PlayMode --marker "Workflow demo landing lane" --frames 4 --fps 10 WorkflowDemo.Tests.AuthoringPlayModeTests.LandingLaneMatchesTarget
+python Tools~/i1rr-unity.py --project /path/to/new-demo test-status RUN_UUID
+```
+
+The script prints JSON and uses the project's local endpoint and token. It returns
+the run ID when starting tests. `test-status` returns the result when available.
+Add `--run-id` to a scripted submission if you need to look it up after interruption.
+
 ## Inspect and reproduce
 
 1. Call `get_editor_state` and confirm this disposable project's identity and

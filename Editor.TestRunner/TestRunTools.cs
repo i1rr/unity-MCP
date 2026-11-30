@@ -57,9 +57,11 @@ namespace I1rr.UnityMcp.Editor
             if (message != null) active["message"] = message;
             active["status"] = status;
             Save(active);
+            var captureId = (string)active["capture_id"];
             TestRunnerApi.UnregisterTestCallback(Listener);
             SessionState.EraseString(ActiveKey);
             active = null;
+            GameViewSequence.EndArmedTestCapture(captureId);
         }
 
         [McpTool("list_tests", "Search Unity Test Runner for exact fixture and case names to pass to run_tests. Filters by test mode and a case-insensitive name fragment. Pages default to 20 rows.",
@@ -120,22 +122,37 @@ namespace I1rr.UnityMcp.Editor
                 matches[node.FullName] = "fixture";
         }
 
-        [McpTool("run_tests", "Run exact named Unity fixtures or tests in EditMode or PlayMode. Returns a run ID for get_test_run. A caller UUID makes retries safe.",
+        [McpTool("run_tests", "Run exact named Unity tests. In PlayMode optionally arm a composited Game View clip around an exact Debug.Log marker. Poll get_test_run for independent test and capture outcomes. A caller UUID makes retries safe.",
             InputSchemaJson = @"{""type"":""object"",""properties"":{""mode"":{""type"":""string"",""enum"":[""EditMode"",""PlayMode""]},
-                ""tests"":{""type"":""array"",""minItems"":1,""maxItems"":32,""items"":{""type"":""string""}},""run_id"":{""type"":""string""}},""required"":[""mode"",""tests""]}")]
+                ""tests"":{""type"":""array"",""minItems"":1,""maxItems"":32,""items"":{""type"":""string""}},""run_id"":{""type"":""string""},
+                ""capture"":{""type"":""object"",""additionalProperties"":false,""description"":""Optional PlayMode Game View capture. Configure the Game View separately before starting."",""properties"":{
+                    ""marker"":{""type"":""string"",""minLength"":1,""maxLength"":160},""frames"":{""type"":""integer"",""minimum"":2,""maximum"":120},
+                    ""fps"":{""type"":""integer"",""minimum"":1,""maximum"":60},""pre_frames"":{""type"":""integer"",""minimum"":0,""maximum"":8},
+                    ""clock"":{""type"":""string"",""enum"":[""game"",""unscaled""]},""quality"":{""type"":""string"",""enum"":[""standard"",""high""]}},
+                    ""required"":[""marker""]}},""required"":[""mode"",""tests""]}")]
         public static JObject Run(JObject args)
         {
             string mode = (string)args["mode"];
             if ((mode != "EditMode" && mode != "PlayMode") || args["tests"] is not JArray tests ||
                 tests.Count < 1 || tests.Count > 32 || tests.Any(t => t.Type != JTokenType.String || string.IsNullOrWhiteSpace((string)t)))
                 return McpError.Create(McpErrorCodes.InvalidParameter, "Specify EditMode or PlayMode and 1–32 exact fixture or test names.");
+            var capture = args["capture"] as JObject;
+            if (args["capture"] != null && (mode != "PlayMode" || capture == null || capture["marker"]?.Type != JTokenType.String ||
+                string.IsNullOrWhiteSpace((string)capture["marker"]) || capture.Properties().Any(p =>
+                    p.Name switch {
+                        "marker" or "clock" or "quality" => p.Value.Type != JTokenType.String,
+                        "frames" or "fps" or "pre_frames" => p.Value.Type != JTokenType.Integer,
+                        _ => true
+                    })))
+                return McpError.Create(McpErrorCodes.InvalidParameter, "Capture requires PlayMode, an exact nonblank marker, and valid capture options.");
             string id = (string)args["run_id"] ?? Guid.NewGuid().ToString("N");
             if (!Guid.TryParse(id, out var guid)) return McpError.Create(McpErrorCodes.InvalidParameter, "run_id must be a UUID.");
             id = guid.ToString("N");
             var previous = Read(id);
             if (previous != null)
             {
-                if ((string)previous["mode"] != mode || !JToken.DeepEquals(previous["tests"], tests))
+                if ((string)previous["mode"] != mode || !JToken.DeepEquals(previous["tests"], tests) ||
+                    !JToken.DeepEquals(previous["capture_request"], capture))
                     return McpError.Create(McpErrorCodes.InvalidParameter, "run_id already identifies a different request.");
                 return Status(new JObject { ["run_id"] = id });
             }
@@ -150,9 +167,33 @@ namespace I1rr.UnityMcp.Editor
                 return McpError.Create(McpErrorCodes.InvalidState, "Start a test run from an idle Editor in Edit Mode.");
 
             Directory.CreateDirectory(DirectoryPath);
-            active = new JObject { ["run_id"] = id, ["mode"] = mode, ["tests"] = tests.DeepClone(), ["status"] = "running" };
-            var job = active;
+            var job = new JObject { ["run_id"] = id, ["mode"] = mode, ["tests"] = tests.DeepClone(), ["status"] = "running" };
+            if (capture != null)
+            {
+                job["capture_request"] = capture.DeepClone();
+                job["capture_id"] = Guid.NewGuid().ToString("N");
+            }
             Save(job);
+            if (capture != null)
+            {
+                var captureArgs = (JObject)capture.DeepClone();
+                captureArgs["capture_id"] = job["capture_id"].DeepClone();
+                JObject armed;
+                try { armed = GameViewSequence.Capture(captureArgs, inlinePreview: true); }
+                catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException || ex is OverflowException || ex is IOException)
+                {
+                    armed = McpError.Create(McpErrorCodes.InvalidState, ex.Message);
+                }
+                if (armed["error_code"] != null)
+                {
+                    job["status"] = "not_started";
+                    job["capture_error"] = armed;
+                    Save(job);
+                    GameViewSequence.EndArmedTestCapture((string)job["capture_id"]);
+                    return job;
+                }
+            }
+            active = job;
             SessionState.SetString(ActiveKey, id);
             TestRunnerApi.RegisterTestCallback(Listener);
             var api = ScriptableObject.CreateInstance<TestRunnerApi>();
@@ -176,8 +217,8 @@ namespace I1rr.UnityMcp.Editor
                 Finish("interrupted", "Unity no longer has this job and did not deliver a final result.");
         }
 
-        [McpTool("get_test_run", "Get status, executed test names, counts and the NUnit XML path for a filtered Unity test run.",
-            InputSchemaJson = @"{""type"":""object"",""properties"":{""run_id"":{""type"":""string""}},""required"":[""run_id""]}")]
+        [McpTool("get_test_run", "Get a test run's verdict and NUnit XML path, plus the linked Game View capture outcome when requested. Set include_preview to return a native MCP image when the clip completes.",
+            InputSchemaJson = @"{""type"":""object"",""properties"":{""run_id"":{""type"":""string""},""include_preview"":{""type"":""boolean""}},""required"":[""run_id""]}")]
         public static JObject Status(JObject args)
         {
             if (!Guid.TryParse((string)args["run_id"], out var guid))
@@ -190,7 +231,18 @@ namespace I1rr.UnityMcp.Editor
                 job["status"] = "interrupted";
                 Save(job);
             }
-            return job;
+            string captureId = (string)job["capture_id"];
+            if (captureId == null || job["capture_error"] != null) return job;
+            var capture = GameViewSequence.Status(new JObject { ["capture_id"] = captureId });
+            if (capture["error_code"] != null)
+                capture = new JObject { ["status"] = "unavailable", ["message"] = (string)capture["error_message"] };
+            job["capture_result"] = capture;
+            if ((bool?)args["include_preview"] != true || (string)capture["status"] != "completed") return job;
+            string image = GameViewSequence.ReadInlinePreview(captureId);
+            if (image == null) return job;
+            var report = McpProtocol.BuildToolResult(job.ToString(Newtonsoft.Json.Formatting.None));
+            ((JArray)report["content"]).Add(new JObject { ["type"] = "image", ["mimeType"] = "image/jpeg", ["data"] = image });
+            return report;
         }
 
         private sealed class Callbacks : IErrorCallbacks

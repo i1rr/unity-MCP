@@ -1,6 +1,6 @@
 {
   "name": "I1rr.UnityMcp.Editor.TestRunner",
-  "references": ["I1rr.UnityMcp.Shared", "UnityEditor.TestRunner", "UnityEngine.TestRunner"],
+  "references": ["I1rr.UnityMcp.Shared", "I1rr.UnityMcp.Editor", "UnityEditor.TestRunner", "UnityEngine.TestRunner"],
   "includePlatforms": ["Editor"],
   "overrideReferences": true,
   "precompiledReferences": ["Newtonsoft.Json.dll", "nunit.framework.dll"],

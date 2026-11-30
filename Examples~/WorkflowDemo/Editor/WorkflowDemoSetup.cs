@@ -41,6 +41,12 @@ namespace WorkflowDemo {
             light.shadows = LightShadows.Soft;
             light.transform.rotation = Quaternion.Euler(40, -35, 0);
             new GameObject("Workflow HUD").AddComponent<WorkflowDemoHud>().crate = crate.transform;
+            const string configurationPath = "Assets/McpWorkflowDemo/Resources/WorkflowDemoConfiguration.asset";
+            if (AssetDatabase.LoadAssetAtPath<WorkflowDemoConfiguration>(configurationPath) == null) {
+                if (!AssetDatabase.IsValidFolder("Assets/McpWorkflowDemo/Resources"))
+                    AssetDatabase.CreateFolder("Assets/McpWorkflowDemo", "Resources");
+                AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<WorkflowDemoConfiguration>(), configurationPath);
+            }
             EditorSceneManager.SaveScene(scene, ScenePath);
             AssetDatabase.SaveAssets();
             Debug.Log("MCP workflow demo created. The crate is deliberately misaligned; run its EditMode test before fixing it.");

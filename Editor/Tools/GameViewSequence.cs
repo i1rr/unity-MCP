@@ -43,7 +43,9 @@ namespace I1rr.UnityMcp.Editor
             Application.logMessageReceived += OnLog;
             EditorApplication.update += Update;
             EditorApplication.playModeStateChanged += state => {
-                if (job != null && state == PlayModeStateChange.ExitingPlayMode) Finish("failed", "Play Mode ended before the sequence completed.");
+                if (job == null || state != PlayModeStateChange.ExitingPlayMode) return;
+                if (!triggered) FinishWithoutMarker();
+                else Finish("failed", "Play Mode ended before the sequence completed.");
             };
             AssemblyReloadEvents.beforeAssemblyReload += () => {
                 if (job != null && (triggered || encoder != null)) Finish("failed", "Capture interrupted by script reload.");
@@ -66,7 +68,9 @@ namespace I1rr.UnityMcp.Editor
                 ""clock"":{""type"":""string"",""enum"":[""game"",""unscaled""],""description"":""Game time by default, unscaled for UI motion independent of simulation speed.""},
                 ""quality"":{""type"":""string"",""enum"":[""standard"",""high""],""default"":""high"",""description"":""High preserves fine UI detail at a larger file size; standard uses a lower target bitrate. Both are lossy native H.264.""},
                 ""capture_id"":{""type"":""string""}}}")]
-        public static JObject Capture(JObject args)
+        public static JObject Capture(JObject args) => Capture(args, inlinePreview: false);
+
+        internal static JObject Capture(JObject args, bool inlinePreview)
         {
             var qualityToken = args["quality"];
             if (qualityToken != null && (qualityToken.Type != JTokenType.String ||
@@ -98,7 +102,8 @@ namespace I1rr.UnityMcp.Editor
             Directory.CreateDirectory(Path.Combine(Root, id));
             job = new JObject { ["capture_id"] = id, ["status"] = "armed", ["marker"] = marker, ["frames"] = frames,
                 ["fps"] = fps, ["pre_frames"] = pre, ["clock"] = clock, ["quality"] = quality,
-                ["deadline_ms"] = DateTimeOffset.UtcNow.AddSeconds(120 + frames / (double)fps).ToUnixTimeMilliseconds() };
+                ["capture_source"] = "game_view", ["deadline_ms"] = DateTimeOffset.UtcNow.AddSeconds(120 + frames / (double)fps).ToUnixTimeMilliseconds() };
+            if (inlinePreview) job["inline_preview"] = true;
             SessionState.SetString(ActiveKey, id);
             Save();
             if (marker.Length == 0) Trigger();
@@ -120,6 +125,24 @@ namespace I1rr.UnityMcp.Editor
             return saved;
         }
 
+        internal static void EndArmedTestCapture(string id)
+        {
+            if (id != null && (string)job?["capture_id"] == id && !triggered) FinishWithoutMarker();
+        }
+
+        private static void FinishWithoutMarker()
+        {
+            job["failure_kind"] = "marker_not_seen";
+            Finish("failed", "Play Mode ended without the requested log marker.");
+        }
+
+        internal static string ReadInlinePreview(string id)
+        {
+            string path = Path.Combine(Root, id, "inline-preview.jpg");
+            var file = new FileInfo(path);
+            return file.Exists && file.Length <= 256 * 1024 ? Convert.ToBase64String(File.ReadAllBytes(path)) : null;
+        }
+
         private static void OnLog(string message, string trace, LogType type)
         {
             if (job != null && !triggered && Application.isPlaying && type == LogType.Log && message == (string)job["marker"]) Trigger();
@@ -139,6 +162,7 @@ namespace I1rr.UnityMcp.Editor
             if (job == null) return;
             if (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() > (long)job["deadline_ms"] || EditorApplication.isPaused)
             {
+                if (!triggered && !EditorApplication.isPaused) job["failure_kind"] = "marker_not_seen";
                 Finish("failed", "Timed out or paused. Keep the Game View rendering and emit the exact marker during Play Mode.");
                 return;
             }
@@ -201,10 +225,25 @@ namespace I1rr.UnityMcp.Editor
                     string preview = Path.Combine(Folder, "preview.jpg");
                     File.WriteAllBytes(preview, frame.Image.EncodeToJPG(88));
                     job["preview_path"] = preview;
+                    if ((bool?)job["inline_preview"] == true) WriteInlinePreview(frame.Image);
                 }
                 if (postCount == (int)job["frames"]) Finish("completed");
             }
             finally { Object.Destroy(frame.Image); }
+        }
+
+        private static void WriteInlinePreview(Texture2D image)
+        {
+            const int maxEdge = 640;
+            int edge = Math.Max(image.width, image.height);
+            Texture2D resized = null;
+            try
+            {
+                if (edge > maxEdge)
+                    resized = ScreenshotCapture.Resize(image, Math.Max(1, image.width * maxEdge / edge), Math.Max(1, image.height * maxEdge / edge));
+                File.WriteAllBytes(Path.Combine(Folder, "inline-preview.jpg"), (resized ?? image).EncodeToJPG(80));
+            }
+            finally { if (resized != null) Object.Destroy(resized); }
         }
 
         private static void Encode(Frame frame)

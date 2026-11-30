@@ -28,6 +28,7 @@ namespace I1rr.UnityMcp.Editor
             "get_compilation_errors", "get_console_logs", "list_tests", "run_tests", "get_test_run",
             "get_hierarchy_summary", "find_gameobjects", "get_components", "get_component_properties",
             "get_asset_object_index", "reimport_asset", "search_assets", "get_loaded_scenes",
+            "set_serialized_asset_field", "instantiate_prefab", "set_texture_import_settings", "edit_gameobject",
             "enter_play_mode", "exit_play_mode", "take_screenshot", "wait_for_frames", "execute_menu_item",
             "capture_game_view_sequence", "get_game_view_sequence"
         };

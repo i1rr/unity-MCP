@@ -170,7 +170,7 @@ namespace I1rr.UnityMcp.Editor
 
         #region Property Writer
 
-        private static string SetPropertyValue(SerializedProperty prop, JToken value)
+        internal static string SetPropertyValue(SerializedProperty prop, JToken value)
         {
             switch (prop.propertyType)
             {
