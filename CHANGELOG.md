@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.3.1]
+
+- Keep MCP backlogs as passive observations. Logging stores a project-scoped preference without installing agent instructions; explicit migration removes legacy guidance while preserving owner rules and evidence. Agents read relevant entries only for deduplication during logging and review or act on the backlog only when the user asks.
+
 ## [1.3.0]
 
 - Add typed ScriptableObject field edits, linked prefab instantiation, texture and sprite importer settings, and GameObject rename and reparent operations. Preview changes before applying them and use Unity Undo for supported edits.

@@ -21,9 +21,13 @@ assistants can discover specialist tools when needed.
 
 ## Settings
 
-Enable local issue logging or require a token for client connections. Other
+Enable a passive local observation log or require a token for client connections. Other
 controls manage sessions, logging and profiling. Code execution is optional and
 disabled by default; ordinary tools and project modules work without it.
+Logging does not install agent instructions. Agents may read relevant entries
+to avoid duplicates while logging; reviewing or acting on the backlog requires
+an explicit user request. Repair setup explicitly removes obsolete guidance
+from older installations while preserving observations and owner rules.
 
 ![Settings: issue logging, authentication and tool settings](images/dashboard-settings.png)
 

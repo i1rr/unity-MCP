@@ -142,9 +142,10 @@ namespace I1rr.UnityMcp.Editor
         private string _pendingIssueLink;
         private bool _pendingBacklogHelp;
         private static readonly GUIContent BacklogHelp = new("?",
-            "Create a local backlog that your AI assistant updates.\n\n" +
-            "View it in Activity or i1rr-MCP-backlog.md. Ask your assistant to use it to improve " +
-            "your workflow, report an issue, or build a fix on your own branch.");
+            "Record observations encountered during current work in a passive local backlog.\n\n" +
+            "Logging does not install project instructions or authorize extra work. Your assistant may " +
+            "read relevant entries to avoid duplicates while logging. Ask explicitly to review, " +
+            "triage, report or act on existing backlog entries.");
 
         // --- Styles (lazy; EditorStyles is only valid inside OnGUI) ---
         private GUIStyle _errorStyle;
@@ -841,7 +842,7 @@ namespace I1rr.UnityMcp.Editor
                     (_backlogState.NeedsRepair && !_backlogState.Enabled)))
                 {
                     bool enabled = EditorGUILayout.Toggle(new GUIContent("Enable MCP issue logging",
-                        "Add package-managed guidance to root AGENTS.md and a local Markdown issue log."), _backlogState.Enabled);
+                        "Keep a passive log of observations encountered during current work. Project instructions are unchanged; backlog review and action require a user request."), _backlogState.Enabled);
                     if (enabled != _backlogState.Enabled)
                         _pendingBacklogAction = enabled ? BacklogAction.Enable : BacklogAction.Disable;
                 }

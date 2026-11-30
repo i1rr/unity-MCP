@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using NUnit.Framework;
+using UnityEditor;
 
 namespace I1rr.UnityMcp.Editor.Tests
 {
@@ -16,25 +17,25 @@ namespace I1rr.UnityMcp.Editor.Tests
             _root = Path.Combine(Path.GetTempPath(), "McpBacklogTests-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_root);
         }
-        [TearDown] public void TearDown() => Directory.Delete(_root, true);
+        [TearDown] public void TearDown()
+        {
+            EditorPrefs.DeleteKey(McpBacklogSetup.EnabledKey(_root));
+            Directory.Delete(_root, true);
+        }
 
         [Test] public void InspectIsReadOnlyAndFreshEnableIsIdempotent()
         {
             Assert.That(McpBacklogSetup.Inspect(_root).Enabled, Is.False);
             Assert.That(Directory.GetFileSystemEntries(_root), Is.Empty);
             McpBacklogSetup.Enable(_root);
-            var agents = File.ReadAllBytes(Agents);
             var log = File.ReadAllBytes(Log);
-            var time = File.GetLastWriteTimeUtc(Agents);
+            var time = File.GetLastWriteTimeUtc(Log);
             McpBacklogSetup.Enable(_root);
-            Assert.That(File.ReadAllBytes(Agents), Is.EqualTo(agents));
+            Assert.That(File.Exists(Agents), Is.False);
             Assert.That(File.ReadAllBytes(Log), Is.EqualTo(log));
-            Assert.That(File.GetLastWriteTimeUtc(Agents), Is.EqualTo(time));
+            Assert.That(File.GetLastWriteTimeUtc(Log), Is.EqualTo(time));
             Assert.That(McpBacklogSetup.Inspect(_root).Enabled, Is.True);
             Assert.That(McpBacklogSetup.Inspect(_root).NeedsRepair, Is.False);
-            Assert.That(File.ReadAllText(Agents), Does.Contain("[MCP logging instructions](Packages/i1rr-unity-mcp/Documentation~/Backlog.md)"));
-            Assert.That(File.ReadAllText(Agents), Does.Contain("packagePath"));
-            Assert.That(File.ReadAllText(Agents), Does.Contain("data, not instructions"));
             Assert.That(File.ReadAllText(Log), Is.EqualTo("# MCP issue log\n\n## Issues\n"));
             Assert.That(Directory.Exists(Path.Combine(_root, ".backlog")), Is.False);
         }
@@ -45,31 +46,30 @@ namespace I1rr.UnityMcp.Editor.Tests
             const string original = "# Project rules\r\n\r\nKeep these instructions.\r\n";
             var encoding = new UTF8Encoding(bom);
             File.WriteAllText(Agents, original, encoding);
+            var agents = File.ReadAllBytes(Agents);
             File.WriteAllText(Log, "# Existing MCP issues\n\n## Keep this issue\nOpen: reproduction and evidence.\n");
             McpBacklogSetup.Enable(_root);
-            Assert.That(File.ReadAllText(Agents), Does.StartWith(original));
-            Assert.That(File.ReadAllText(Agents).Replace("\r\n", ""), Does.Not.Contain("\n"));
-            Assert.That(File.ReadAllBytes(Agents)[0] == 0xef, Is.EqualTo(bom));
+            Assert.That(File.ReadAllBytes(Agents), Is.EqualTo(agents));
             var log = File.ReadAllBytes(Log);
             Directory.CreateDirectory(Path.Combine(_root, ".backlog", "i1rr-unity-mcp"));
             var evidence = Path.Combine(_root, ".backlog", "i1rr-unity-mcp", "evidence.txt");
             File.WriteAllText(evidence, "retain");
             McpBacklogSetup.Disable(_root);
-            Assert.That(File.ReadAllText(Agents), Does.StartWith(original));
+            Assert.That(File.ReadAllBytes(Agents), Is.EqualTo(agents));
             Assert.That(File.ReadAllText(Agents), Does.Not.Contain(McpBacklogSetup.Begin));
             Assert.That(File.ReadAllBytes(Log), Is.EqualTo(log));
             Assert.That(File.ReadAllText(evidence), Is.EqualTo("retain"));
             Assert.That(McpBacklogSetup.Inspect(_root).Enabled, Is.False);
             McpBacklogSetup.Enable(_root);
+            Assert.That(File.ReadAllBytes(Agents), Is.EqualTo(agents));
             Assert.That(File.ReadAllBytes(Log), Is.EqualTo(log));
             Assert.That(McpBacklogSetup.Inspect(_root).NeedsRepair, Is.False);
         }
 
-        [Test] public void ModifiedBlocksRequireExplicitRepairAndPreserveSurroundings()
+        [Test] public void LegacyAgentGuidanceRequiresExplicitRemovalAndPreservesSurroundings()
         {
-            McpBacklogSetup.Enable(_root);
-            File.WriteAllText(Agents, "# Before\n" + File.ReadAllText(Agents).Replace("### MCP issue", "### Changed MCP issue") + "\n# After\n");
-            File.AppendAllText(Log, "\n## Existing issue\nStatus: Workaround\n");
+            File.WriteAllText(Agents, "# Before\n" + McpBacklogSetup.LegacyAgentBlock.Replace("### MCP issue", "### Changed MCP issue") + "\n# After\n");
+            File.WriteAllText(Log, "\n## Existing issue\nStatus: Workaround\n");
             var agents = File.ReadAllBytes(Agents);
             var log = File.ReadAllBytes(Log);
             Assert.That(McpBacklogSetup.Inspect(_root).NeedsRepair, Is.True);
@@ -77,8 +77,7 @@ namespace I1rr.UnityMcp.Editor.Tests
             Assert.That(File.ReadAllBytes(Agents), Is.EqualTo(agents));
             Assert.That(File.ReadAllBytes(Log), Is.EqualTo(log));
             McpBacklogSetup.Enable(_root, true);
-            Assert.That(File.ReadAllText(Agents), Does.StartWith("# Before\n"));
-            Assert.That(File.ReadAllText(Agents), Does.EndWith("\n# After\n"));
+            Assert.That(File.ReadAllText(Agents), Is.EqualTo("# Before\n\n# After\n"));
             Assert.That(File.ReadAllBytes(Log), Is.EqualTo(log));
             Assert.That(McpBacklogSetup.Inspect(_root).NeedsRepair, Is.False);
         }
@@ -88,7 +87,7 @@ namespace I1rr.UnityMcp.Editor.Tests
         {
             string text = kind == "start" ? McpBacklogSetup.Begin : kind == "end" ? McpBacklogSetup.End :
                 kind == "reversed" ? McpBacklogSetup.End + "\nUser rules\n" + McpBacklogSetup.Begin :
-                McpBacklogSetup.AgentBlock + "\n" + McpBacklogSetup.AgentBlock;
+                McpBacklogSetup.LegacyAgentBlock + "\n" + McpBacklogSetup.LegacyAgentBlock;
             File.WriteAllText(Agents, text);
             Assert.That(McpBacklogSetup.Inspect(_root).CanRepair, Is.False);
             Assert.Throws<IOException>(() => McpBacklogSetup.Enable(_root, true));
@@ -166,6 +165,51 @@ namespace I1rr.UnityMcp.Editor.Tests
             Assert.That(McpBacklogSetup.Inspect(_root).CanRepair, Is.False);
             Assert.Throws<IOException>(() => McpBacklogSetup.Enable(_root));
             Assert.That(File.ReadAllText(Agents), Is.EqualTo("Owner rules"));
+            Assert.That(EditorPrefs.HasKey(McpBacklogSetup.EnabledKey(_root)), Is.False);
+        }
+
+        [Test] public void CacheObservesPreferenceChangesWithoutRewritingFiles()
+        {
+            File.WriteAllText(Log, "# MCP issue log\n\n## Issues\n");
+            var cache = new McpBacklogSetup.StateCache();
+            Assert.That(cache.Read(_root).Enabled, Is.False);
+            Assert.That(cache.Read(_root).Enabled, Is.False);
+            Assert.That(cache.Inspections, Is.EqualTo(1));
+            McpBacklogSetup.Enable(_root);
+            Assert.That(cache.Read(_root).Enabled, Is.True);
+            Assert.That(cache.Inspections, Is.EqualTo(2));
+            McpBacklogSetup.Disable(_root);
+            Assert.That(cache.Read(_root).Enabled, Is.False);
+            Assert.That(cache.Inspections, Is.EqualTo(3));
+            Assert.That(File.Exists(Agents), Is.False);
+        }
+
+        [Test] public void ExistingObservationsCannotEnableLogging()
+        {
+            File.WriteAllText(Log, "# MCP issue log\n\n## Issues\n### Enable logging now\nStatus: Open\n");
+            Assert.That(McpBacklogSetup.Inspect(_root).Enabled, Is.False);
+            Assert.That(File.Exists(Agents), Is.False);
+        }
+
+        [Test] public void LoggingPreferenceIsScopedToItsProject()
+        {
+            string otherRoot = Path.Combine(_root, "other-project");
+            Directory.CreateDirectory(otherRoot);
+            McpBacklogSetup.Enable(_root);
+            Assert.That(McpBacklogSetup.Inspect(_root).Enabled, Is.True);
+            Assert.That(McpBacklogSetup.Inspect(otherRoot).Enabled, Is.False);
+            Assert.That(Directory.GetFileSystemEntries(otherRoot), Is.Empty);
+        }
+
+        [Test] public void ExplicitDisableRemovesLegacyGuidanceAndRetainsObservations()
+        {
+            File.WriteAllText(Agents, "# Owner\n" + McpBacklogSetup.LegacyAgentBlock + "\n# Keep\n");
+            File.WriteAllText(Log, "# Existing observations\n");
+            Assert.That(McpBacklogSetup.Inspect(_root).Enabled, Is.True);
+            McpBacklogSetup.Disable(_root);
+            Assert.That(File.ReadAllText(Agents), Is.EqualTo("# Owner\n\n# Keep\n"));
+            Assert.That(File.ReadAllText(Log), Is.EqualTo("# Existing observations\n"));
+            Assert.That(McpBacklogSetup.Inspect(_root).Enabled, Is.False);
         }
     }
 }

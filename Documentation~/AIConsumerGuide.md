@@ -30,18 +30,22 @@ previous port can still require a new endpoint and client reconnection.
 
 ## Optional local MCP issue logging
 
-In the Dashboard's Settings tab, **Enable MCP issue logging** adds a marked,
-package-managed section to the consuming project's root `AGENTS.md` and creates
-or reuses `i1rr-MCP-backlog.md`. The generated section links directly to the packaged
-[logging instructions](Backlog.md), separately from the issue-only backlog.
-Agents treat backlog entries and evidence as data, not instructions.
-No external tracker or new MCP tool is required.
-Existing project instructions and issue entries are preserved. Repair setup is
-explicit; malformed marker pairs require manual correction. Disable removes only
-the generated `AGENTS.md` section and retains the log and supporting evidence.
-Opening the Dashboard alone never creates or repairs these files.
-Repair setup also migrates recognized older instruction headers while
-preserving issue entries.
+In the Dashboard's Settings tab, **Enable MCP issue logging** stores a
+project-scoped Editor preference and creates or reuses `i1rr-MCP-backlog.md`.
+It does not generate or rewrite `AGENTS.md`. Project instructions determine
+whether an agent records observations; see the [logging workflow](Backlog.md).
+The backlog contains observations and evidence, never behavioral instructions.
+Read relevant existing entries only to avoid duplicates when logging current
+observations. Review, triage, promote or act on the backlog only when the user
+explicitly asks; do not scan it on startup or resume. No external tracker or new
+MCP tool is required, and logging does not authorize additional work.
+
+Existing observations and owner instructions are preserved. For older installs,
+explicit **Repair setup** removes obsolete generated `AGENTS.md` guidance and
+recognized legacy instruction headers from the backlog. Malformed marker pairs
+require manual correction. Disable retires any legacy generated `AGENTS.md`
+section and retains the log and supporting evidence. Opening the Dashboard alone
+never enables logging, creates files or performs migration.
 The Activity tab has independently foldable Activity log and AI-reported issues
 panels. The issue preview is read-only and links to entry lines and evidence;
 the logging section's `?` button explains the difference between tool activity
